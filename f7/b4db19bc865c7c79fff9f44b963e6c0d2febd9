@@ -1,0 +1,23 @@
+.gitignore
+  s_c081013a93daa2::t_502040fc7cc0ea 6-23
+  s_c081013a93daa2::t_5e3049f457cc05 3-5
+README.md
+  s_c081013a93daa2::t_3c35be02d2cccd 41-44
+  s_c081013a93daa2::t_9d71611bea25fa 38-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "f7b4db19bc865c7c79fff9f44b963e6c0d2febd9",
+  "prompts": {},
+  "sessions": {
+    "s_c081013a93daa2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262a4-0ed2-7e71-ae1c-191be2696d54",
+        "model": "glm-5.3-flash"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    }
+  }
+}
