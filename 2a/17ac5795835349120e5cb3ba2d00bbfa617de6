@@ -1,0 +1,24 @@
+src/ui/components/TrendChart.tsx
+  s_d9f6b3d4d5e719::t_197ce5edcc5182 4-8,70,231-242
+  s_d9f6b3d4d5e719::t_c6b52c359631fc 243
+tests/parser.test.ts
+  s_d9f6b3d4d5e719::t_aa43667642fd44 26-29,799,801-802,804-810,816-821
+src/ui/utils/chartPath.ts
+  s_d9f6b3d4d5e719::t_22e7cdbf6017a7 55-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2a17ac5795835349120e5cb3ba2d00bbfa617de6",
+  "prompts": {},
+  "sessions": {
+    "s_d9f6b3d4d5e719": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2b128da1-312e-48b7-a2b3-571cb6f22647",
+        "model": "gemini-4-hydrogen-medium"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    }
+  }
+}
