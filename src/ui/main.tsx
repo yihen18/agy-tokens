@@ -383,7 +383,14 @@ function TokenStatsApp() {
 
       {!payload && loading ? (
         <div className="panel">
-          <div className="empty-state">Scanning local Antigravity conversation transcripts...</div>
+          <div className="loading-state" role="status" aria-live="polite">
+            <div className="loading-spinner" aria-hidden="true" />
+            <span>
+              {connected
+                ? "Scanning local Antigravity conversation transcripts..."
+                : "Connecting to Antigravity..."}
+            </span>
+          </div>
         </div>
       ) : !payload || (payload.summary.stepCount === 0 && (payload.activityDaily?.length ?? 0) === 0) ? (
         <div className="panel">

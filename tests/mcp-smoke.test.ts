@@ -134,6 +134,7 @@ test("bundled dist/server.mjs serves MCP App resources, tools, and pricing persi
     const contents = (resRead.result as { contents: Array<Record<string, unknown>> }).contents;
     assert.equal(contents[0].mimeType, "text/html;profile=mcp-app");
     assert.ok(String(contents[0].text).includes("<!doctype html>"));
+    assert.ok(String(contents[0].text).includes("boot-loader"));
 
     const callOpen = await rpc.request("tools/call", {
       name: "open_dashboard",

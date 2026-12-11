@@ -197,6 +197,7 @@ async function main() {
       },
     },
     async (args) => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
       const payload = loadPayload(args ?? {});
       return {
         content: [{ type: "text", text: formatTextSummary(payload) }],

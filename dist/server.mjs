@@ -37992,6 +37992,7 @@ async function main() {
       }
     },
     async (args) => {
+      await new Promise((resolve) => setImmediate(resolve));
       const payload = loadPayload(args ?? {});
       return {
         content: [{ type: "text", text: formatTextSummary(payload) }],

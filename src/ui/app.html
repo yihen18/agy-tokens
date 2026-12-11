@@ -4,9 +4,41 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Token Usage</title>
+    <style>
+      :root { --boot-bg: #fff; --boot-border: #e2e8f0; --boot-muted: #64748b; --boot-accent: #2563eb; }
+      @media (prefers-color-scheme: dark) {
+        :root { --boot-bg: #0b0d11; --boot-border: #232833; --boot-muted: #94a3b8; --boot-accent: #60a5fa; }
+      }
+      html, body { margin: 0; background: var(--boot-bg); font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .boot-loader {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        color: var(--boot-muted);
+        font-size: 12.5px;
+      }
+      .boot-spinner {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 2px solid var(--boot-border);
+        border-top-color: var(--boot-accent);
+        animation: boot-spin 0.75s linear infinite;
+      }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-loader" role="status" aria-live="polite">
+        <div class="boot-spinner" aria-hidden="true"></div>
+        <span>Loading Token Usage...</span>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

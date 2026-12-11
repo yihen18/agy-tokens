@@ -243,6 +243,14 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
               <span className="muted num">{hovered.stepCount} calls</span>
             </div>
             <div className="popover-row">
+              <span>Total tokens</span>
+              <strong>
+                {formatTokens(
+                  hovered.cacheReadTokens + hovered.inputTokens + hovered.outputTokens,
+                )}
+              </strong>
+            </div>
+            <div className="popover-row">
               <span>Hit rate</span>
               <strong>{formatPercent(hovered.cacheHitRate)}</strong>
             </div>

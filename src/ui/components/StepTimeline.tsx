@@ -40,7 +40,10 @@ export function StepTimeline({
   if (loading) {
     return (
       <div className="panel">
-        <div className="empty-state">Loading conversation step diagnostics...</div>
+        <div className="loading-state" role="status" aria-live="polite">
+          <div className="loading-spinner" aria-hidden="true" />
+          <span>Loading conversation step diagnostics...</span>
+        </div>
       </div>
     );
   }

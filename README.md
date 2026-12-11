@@ -19,28 +19,73 @@
 
 仓库已包含预构建的零依赖产物 `dist/server.mjs` 与 `dist/app.html`（仅需本机安装 Node.js >= 18）：
 
+### macOS / Linux
+
 ```bash
 git clone https://github.com/yihen18/agy-tokens.git ~/.gemini/config/plugins/agy-tokens
 ```
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/yihen18/agy-tokens.git "$HOME\.gemini\config\plugins\agy-tokens"
+```
+
+## 更新
+
+进入插件安装目录后拉取最新代码即可。仓库内已包含构建产物，更新后无需执行 `npm install` 或 `npm run build`：
+
+### macOS / Linux
+
+```bash
+cd ~/.gemini/config/plugins/agy-tokens
+git pull --ff-only
+```
+
+### Windows PowerShell
+
+```powershell
+Set-Location "$HOME\.gemini\config\plugins\agy-tokens"
+git pull --ff-only
+```
+
+更新完成后重启 Antigravity Desktop / CLI / IDE，让插件 server 和 Sidecar 加载新版本。
 
 ## 卸载
 
 先退出 Antigravity Desktop / CLI / IDE，确保插件 server 和标题同步 Sidecar 已停止，然后删除插件安装目录：
 
+### macOS / Linux
+
 ```bash
 rm -rf ~/.gemini/config/plugins/agy-tokens
 ```
 
+### Windows PowerShell
+
+```powershell
+Remove-Item -Recurse -Force "$HOME\.gemini\config\plugins\agy-tokens"
+```
+
 插件运行数据（增量索引、会话标题缓存和自定义单价）存放在 `${PLUGIN_DATA}` 中，其中默认路径通常是：
 
-```bash
-~/.gemini/config/plugins/agy-tokens/.data
-```
+| Platform | Default data path |
+| --- | --- |
+| macOS / Linux | `~/.gemini/config/plugins/agy-tokens/.data` |
+| Windows | `%USERPROFILE%\.gemini\config\plugins\agy-tokens\.data` |
 
 如需彻底清理本地数据，可以额外执行：
 
+#### macOS / Linux
+
 ```bash
 rm -rf ~/.gemini/config/plugins/agy-tokens/.data
+```
+
+#### Windows PowerShell
+
+```powershell
+Remove-Item -Recurse -Force "$HOME\.gemini\config\plugins\agy-tokens\.data"
 ```
 
 > 注意：删除 `.data` 会同时清除你在 UI 中自定义过的模型单价表。
