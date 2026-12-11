@@ -20,7 +20,7 @@
 仓库已包含预构建的零依赖产物 `dist/server.mjs` 与 `dist/app.html`（仅需本机安装 Node.js >= 18）：
 
 ```bash
-git clone <your-repo-url> ~/.gemini/config/plugins/agy-tokens
+git clone https://github.com/yihen18/agy-tokens.git ~/.gemini/config/plugins/agy-tokens
 ```
 
 或者将本目录软链接到全局插件目录：
