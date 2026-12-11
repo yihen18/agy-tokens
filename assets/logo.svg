@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 24 24" fill="none">
+  <style>
+    .icon-stroke { stroke: #5F6368; }
+    @media (prefers-color-scheme: dark) {
+      .icon-stroke { stroke: #A1A1AA; }
+    }
+  </style>
+  <path class="icon-stroke" d="M4 4.5v14a1 1 0 0 0 1 1h15" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="icon-stroke" d="M8.5 16v-4.5M13 16V8M17.5 16v-6.5" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

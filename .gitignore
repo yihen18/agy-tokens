@@ -1,0 +1,23 @@
+node_modules/
+*.log
+.DS_Store
+.data/
+*.tmp
+
+# IDE
+.idea/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Test coverage and tool caches
+coverage/
+.nyc_output/
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+
+# Other OS files
+Thumbs.db

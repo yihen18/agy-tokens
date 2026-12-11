@@ -1,0 +1,12 @@
+{
+  "name": "agy-tokens",
+  "displayName": "AGY Tokens",
+  "version": "1.0.0",
+  "description": "Track Antigravity token consumption, prompt cache hit rate, per-step cache misses, and estimated cost savings across Desktop, CLI, and IDE.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Token Usage dashboard",
+    "Summarize my token usage and cache hit rate over the last 7 days",
+    "Which conversations had the lowest prompt cache hit rate this week?"
+  ]
+}
