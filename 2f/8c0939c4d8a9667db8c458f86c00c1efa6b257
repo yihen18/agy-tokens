@@ -1,0 +1,20 @@
+README.md
+  s_c081013a93daa2::t_2ef00694aca567 26-34,37,40-47
+  s_c081013a93daa2::t_5e3ba80eb1778a 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2f8c0939c4d8a9667db8c458f86c00c1efa6b257",
+  "prompts": {},
+  "sessions": {
+    "s_c081013a93daa2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262a4-0ed2-7e71-ae1c-191be2696d54",
+        "model": "glm-5.3-flash"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    }
+  }
+}
