@@ -51,6 +51,7 @@ export function loadTitlesCache(dataDir: string): Map<string, ConversationMeta> 
     cacheByPath.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, map });
   } catch (err) {
     console.error("[agy-tokens] Failed to parse titles.json:", err);
+    cacheByPath.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, map });
   }
 
   return map;

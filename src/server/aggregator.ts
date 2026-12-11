@@ -308,7 +308,7 @@ export function buildConversationSteps(
     modelCounts.set(s.model, (modelCounts.get(s.model) ?? 0) + 1);
   }
 
-  let primaryModel = conversation.models[0] ?? "unknown";
+  let primaryModel = targetConversation.models[0] ?? "unknown";
   let maxCount = -1;
   for (const [m, count] of modelCounts.entries()) {
     if (count > maxCount) {

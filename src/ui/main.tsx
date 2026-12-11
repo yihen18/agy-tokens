@@ -26,6 +26,8 @@ import "./styles.css";
 
 type TabKey = "overview" | "conversations" | "steps";
 
+const AUTO_REFRESH_COOLDOWN_MS = 30_000;
+
 const TIME_RANGES: Array<{ days: number; label: string }> = [
   { days: 1, label: "Today" },
   { days: 7, label: "7D" },
@@ -60,6 +62,7 @@ function TokenStatsApp() {
     model: "all",
     search: "",
   });
+  const [searchDraft, setSearchDraft] = useState("");
 
   const [payload, setPayload] = useState<DashboardPayload | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<ConversationStepsPayload | null>(null);
@@ -68,13 +71,52 @@ function TokenStatsApp() {
   const [pricingOpen, setPricingOpen] = useState(false);
   const [pricingRules, setPricingRules] = useState<PricingRule[] | null>(null);
   const [savingPricing, setSavingPricing] = useState(false);
+  const [pricingError, setPricingError] = useState<string | null>(null);
+
+  const committedFiltersRef = useRef<DashboardFilters>(filters);
+  const hasPayloadRef = useRef(false);
+  hasPayloadRef.current = payload !== null;
+  const tabRef = useRef<TabKey>(tab);
+  tabRef.current = tab;
+  const selectedConvIdRef = useRef<string | null>(null);
+  selectedConvIdRef.current = selectedDetail?.conversation.conversationId ?? null;
+  const pricingOpenRef = useRef(pricingOpen);
+  pricingOpenRef.current = pricingOpen;
+  const dashboardReqIdRef = useRef(0);
+  const dashboardPendingCountRef = useRef(0);
+  const stepsReqIdRef = useRef(0);
+  const lastFetchAtRef = useRef(0);
+
+  const extractToolError = (content: unknown, fallback: string): string => {
+    if (Array.isArray(content)) {
+      const texts = content
+        .filter(
+          (item): item is { type?: string; text?: string } =>
+            Boolean(item) && typeof item === "object" && typeof (item as { text?: unknown }).text === "string",
+        )
+        .map((item) => item.text!.trim())
+        .filter(Boolean);
+      if (texts.length > 0) return texts.join(" ");
+    }
+    return fallback;
+  };
 
   const fetchDashboard = useCallback(
-    async (nextFilters: DashboardFilters, forceRescan = false) => {
+    async (
+      nextFilters: DashboardFilters,
+      options?: { forceRescan?: boolean; silent?: boolean },
+    ) => {
       const app = appRef.current;
       if (!app) return;
-      setLoading(true);
-      setError(null);
+      const forceRescan = Boolean(options?.forceRescan);
+      const silent = Boolean(options?.silent);
+      const reqId = ++dashboardReqIdRef.current;
+      committedFiltersRef.current = nextFilters;
+      dashboardPendingCountRef.current += 1;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         const res = await app.callServerTool({
           name: "app_get_dashboard",
@@ -86,42 +128,70 @@ function TokenStatsApp() {
             forceRescan,
           },
         });
+        if (reqId !== dashboardReqIdRef.current) return;
         if (res.isError) {
-          setError("Failed to refresh token statistics.");
+          if (!silent) {
+            setError(extractToolError(res.content, "Failed to refresh token statistics."));
+          }
         } else if (res.structuredContent) {
           setPayload(res.structuredContent as unknown as DashboardPayload);
+          lastFetchAtRef.current = Date.now();
+          setError(null);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        if (reqId !== dashboardReqIdRef.current) return;
+        if (!silent) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setLoading(false);
+        dashboardPendingCountRef.current = Math.max(0, dashboardPendingCountRef.current - 1);
+        if (reqId === dashboardReqIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [],
   );
 
-  const fetchConversationSteps = useCallback(async (conversationId: string) => {
-    const app = appRef.current;
-    if (!app) return;
-    setTab("steps");
-    setLoadingDetail(true);
-    setError(null);
-    try {
-      const res = await app.callServerTool({
-        name: "app_get_conversation_steps",
-        arguments: { conversationId },
-      });
-      if (res.isError) {
-        setError("Failed to load conversation step diagnostics.");
-      } else if (res.structuredContent) {
-        setSelectedDetail(res.structuredContent as unknown as ConversationStepsPayload);
+  const fetchConversationSteps = useCallback(
+    async (conversationId: string, options?: { silent?: boolean }) => {
+      const app = appRef.current;
+      if (!app) return;
+      const silent = Boolean(options?.silent);
+      const reqId = ++stepsReqIdRef.current;
+      if (!silent) {
+        setTab("steps");
+        setLoadingDetail(true);
+        setError(null);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, []);
+      try {
+        const res = await app.callServerTool({
+          name: "app_get_conversation_steps",
+          arguments: { conversationId },
+        });
+        if (reqId !== stepsReqIdRef.current) return;
+        if (res.isError) {
+          if (!silent) {
+            setError(
+              extractToolError(res.content, "Failed to load conversation step diagnostics."),
+            );
+          }
+        } else if (res.structuredContent) {
+          setSelectedDetail(res.structuredContent as unknown as ConversationStepsPayload);
+        }
+      } catch (err) {
+        if (reqId !== stepsReqIdRef.current) return;
+        if (!silent) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (reqId === stepsReqIdRef.current) {
+          setLoadingDetail(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const app = new App({ name: "AGY Tokens", version: "1.0.0" }, {});
@@ -131,16 +201,24 @@ function TokenStatsApp() {
       setLoading(true);
       if (args && typeof args === "object") {
         const a = args as Record<string, unknown>;
-        setFilters((prev) => ({
-          days: typeof a.days === "number" ? a.days : prev.days,
-          surface: typeof a.surface === "string" ? (a.surface as "all" | Surface) : prev.surface,
-          model: typeof a.model === "string" ? a.model : prev.model,
-          search: typeof a.search === "string" ? a.search : prev.search,
-        }));
+        setFilters((prev) => {
+          const next: DashboardFilters = {
+            days: typeof a.days === "number" ? a.days : prev.days,
+            surface: typeof a.surface === "string" ? (a.surface as "all" | Surface) : prev.surface,
+            model: typeof a.model === "string" ? a.model : prev.model,
+            search: typeof a.search === "string" ? a.search : prev.search,
+          };
+          committedFiltersRef.current = next;
+          return next;
+        });
+        if (typeof a.search === "string") {
+          setSearchDraft(a.search);
+        }
       }
     };
 
     app.ontoolresult = (result) => {
+      dashboardReqIdRef.current += 1;
       setLoading(false);
       if (result.isError) {
         setError("Failed to load token statistics.");
@@ -149,13 +227,18 @@ function TokenStatsApp() {
       if (result.structuredContent) {
         const data = result.structuredContent as unknown as DashboardPayload;
         setPayload(data);
+        setError(null);
+        lastFetchAtRef.current = Date.now();
         if (data.filters) {
-          setFilters({
+          const nextFilters: DashboardFilters = {
             days: data.filters.days,
             surface: data.filters.surface,
             model: data.filters.model ?? "all",
             search: data.filters.search ?? "",
-          });
+          };
+          committedFiltersRef.current = nextFilters;
+          setFilters(nextFilters);
+          setSearchDraft(nextFilters.search ?? "");
         }
         if (data.selectedConversationId) {
           void fetchConversationSteps(data.selectedConversationId);
@@ -191,6 +274,74 @@ function TokenStatsApp() {
     };
   }, [fetchConversationSteps]);
 
+  useEffect(() => {
+    if (!connected) return;
+
+    const maybeAutoRefresh = () => {
+      if (
+        !hasPayloadRef.current ||
+        pricingOpenRef.current ||
+        dashboardPendingCountRef.current > 0 ||
+        Date.now() - lastFetchAtRef.current < AUTO_REFRESH_COOLDOWN_MS
+      ) {
+        return;
+      }
+      void fetchDashboard(committedFiltersRef.current, { forceRescan: false, silent: true });
+      if (tabRef.current === "steps" && selectedConvIdRef.current) {
+        void fetchConversationSteps(selectedConvIdRef.current, { silent: true });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        maybeAutoRefresh();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let wasZeroSized = false;
+    let resizeObserver: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (!rect) return;
+        if (rect.width === 0 || rect.height === 0) {
+          wasZeroSized = true;
+        } else if (wasZeroSized) {
+          wasZeroSized = false;
+          maybeAutoRefresh();
+        }
+      });
+      resizeObserver.observe(document.documentElement);
+    }
+
+    let wasHidden = false;
+    let intersectionObserver: IntersectionObserver | undefined;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          if (!entry.isIntersecting) {
+            wasHidden = true;
+          } else if (wasHidden) {
+            wasHidden = false;
+            maybeAutoRefresh();
+          }
+        },
+        { threshold: 0 },
+      );
+      intersectionObserver.observe(document.documentElement);
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
+    };
+  }, [connected, fetchDashboard, fetchConversationSteps]);
+
   function updateFilters(patch: Partial<DashboardFilters>) {
     const next = { ...filters, ...patch };
     setFilters(next);
@@ -201,11 +352,16 @@ function TokenStatsApp() {
     const app = appRef.current;
     if (!app) return;
     setError(null);
+    setPricingError(null);
     try {
       const res = await app.callServerTool({
         name: "app_get_pricing",
         arguments: {},
       });
+      if (res.isError) {
+        setError(extractToolError(res.content, "Failed to load pricing rules."));
+        return;
+      }
       if (res.structuredContent) {
         const { config } = res.structuredContent as unknown as { config: PricingConfig };
         setPricingRules(config.rules);
@@ -220,20 +376,23 @@ function TokenStatsApp() {
     const app = appRef.current;
     if (!app) return;
     setSavingPricing(true);
+    setPricingError(null);
     try {
       const res = await app.callServerTool({
         name: "app_save_pricing",
         arguments: { rules },
       });
-      if (!res.isError) {
-        setPricingOpen(false);
-        await fetchDashboard(filters);
-        if (selectedDetail) {
-          await fetchConversationSteps(selectedDetail.conversation.conversationId);
-        }
+      if (res.isError) {
+        setPricingError(extractToolError(res.content, "Failed to save pricing rules."));
+        return;
+      }
+      setPricingOpen(false);
+      await fetchDashboard(committedFiltersRef.current);
+      if (selectedConvIdRef.current) {
+        await fetchConversationSteps(selectedConvIdRef.current, { silent: true });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setPricingError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingPricing(false);
     }
@@ -243,22 +402,39 @@ function TokenStatsApp() {
     const app = appRef.current;
     if (!app) return;
     setSavingPricing(true);
+    setPricingError(null);
     try {
       const res = await app.callServerTool({
         name: "app_save_pricing",
         arguments: { reset: true },
       });
-      if (!res.isError && res.structuredContent) {
+      if (res.isError) {
+        setPricingError(extractToolError(res.content, "Failed to reset pricing rules."));
+        return;
+      }
+      if (res.structuredContent) {
         const { config } = res.structuredContent as unknown as { config: PricingConfig };
         setPricingRules(config.rules);
-        await fetchDashboard(filters);
+        await fetchDashboard(committedFiltersRef.current);
+        if (selectedConvIdRef.current) {
+          await fetchConversationSteps(selectedConvIdRef.current, { silent: true });
+        }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setPricingError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingPricing(false);
     }
   }
+
+  const hasActiveSearch = Boolean(filters.search?.trim());
+  const hasAnyNarrowFilter =
+    hasActiveSearch ||
+    filters.surface !== "all" ||
+    (Boolean(filters.model) && filters.model !== "all") ||
+    filters.days !== 0;
+  const isEmptyDashboard =
+    !payload || (payload.summary.stepCount === 0 && (payload.activityDaily?.length ?? 0) === 0);
 
   return (
     <div className="app-shell">
@@ -330,7 +506,7 @@ function TokenStatsApp() {
             type="button"
             className="btn btn-icon"
             disabled={loading || !connected}
-            onClick={() => void fetchDashboard(filters, true)}
+            onClick={() => void fetchDashboard(filters, { forceRescan: true })}
             aria-label="Refresh statistics"
             title="Refresh"
           >
@@ -370,7 +546,7 @@ function TokenStatsApp() {
           onClick={() => setTab("conversations")}
         >
           <span>Conversations</span>
-          <span className="tab-count">{payload?.conversations.length ?? 0}</span>
+          <span className="tab-count">{payload?.conversationCount ?? 0}</span>
         </button>
         <button
           type="button"
@@ -392,7 +568,7 @@ function TokenStatsApp() {
             </span>
           </div>
         </div>
-      ) : !payload || (payload.summary.stepCount === 0 && (payload.activityDaily?.length ?? 0) === 0) ? (
+      ) : isEmptyDashboard && !(payload && tab === "conversations") ? (
         <div className="panel">
           <div className="empty-state">
             <div>No token usage records found for the current filters.</div>
@@ -401,11 +577,30 @@ function TokenStatsApp() {
                 Scanned roots: {payload.scannedRoots.join(", ")}
               </div>
             )}
+            {payload && hasAnyNarrowFilter && (
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    if (hasActiveSearch) {
+                      setSearchDraft("");
+                      updateFilters({ search: "" });
+                    } else {
+                      setSearchDraft("");
+                      updateFilters({ days: 0, surface: "all", model: "all", search: "" });
+                    }
+                  }}
+                >
+                  {hasActiveSearch ? "Clear search" : "Reset filters"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       ) : (
         <>
-          {tab === "overview" && (
+          {tab === "overview" && payload && (
             <>
               <KpiCards
                 summary={payload.summary}
@@ -420,12 +615,16 @@ function TokenStatsApp() {
             </>
           )}
 
-          {tab === "conversations" && (
+          {tab === "conversations" && payload && (
             <ConversationList
               conversations={payload.conversations}
-              search={filters.search ?? ""}
-              onSearchChange={(search) => setFilters((prev) => ({ ...prev, search }))}
-              onSearchSubmit={(search) => updateFilters({ search })}
+              totalCount={payload.conversationCount}
+              search={searchDraft}
+              onSearchChange={setSearchDraft}
+              onSearchSubmit={(search) => {
+                setSearchDraft(search);
+                updateFilters({ search });
+              }}
               onSelectConversation={(id) => void fetchConversationSteps(id)}
             />
           )}
@@ -445,9 +644,13 @@ function TokenStatsApp() {
         <PricingModal
           initialRules={pricingRules}
           saving={savingPricing}
+          error={pricingError}
           onSave={handleSavePricing}
           onReset={handleResetPricing}
-          onClose={() => setPricingOpen(false)}
+          onClose={() => {
+            setPricingError(null);
+            setPricingOpen(false);
+          }}
         />
       )}
     </div>

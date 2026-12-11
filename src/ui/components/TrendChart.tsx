@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DailyStats } from "../../shared/types.js";
 import { useContainerWidth } from "../hooks/useContainerWidth.js";
-import { buildSmoothLinePath } from "../utils/chartPath.js";
+import { buildSegmentedSmoothLinePath, type ChartPoint } from "../utils/chartPath.js";
 import { formatPercent, formatTokens, formatUsd } from "../utils/format.js";
 
 export function TrendChart({ daily }: { daily: DailyStats[] }) {
@@ -36,14 +36,38 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
   const barW = Math.max(4, Math.min(26, slotW * 0.56));
   const segGap = 1.5;
 
-  const linePoints = daily.map((d, idx) => ({
-    x: padLeft + idx * slotW + slotW / 2,
-    y: padTop + plotH * (1 - d.cacheHitRate),
-  }));
-  const linePath = buildSmoothLinePath(linePoints, padTop, padTop + plotH);
+  const segments: Array<Array<ChartPoint & { idx: number }>> = [];
+  let currentSegment: Array<ChartPoint & { idx: number }> = [];
+  const isolatedActiveIndices = new Set<number>();
 
-  const hovered = hoveredIdx !== null ? daily[hoveredIdx] : null;
-  const hoveredPct = hoveredIdx !== null ? ((hoveredIdx + 0.5) / daily.length) * 100 : 0;
+  daily.forEach((d, idx) => {
+    if (d.stepCount > 0) {
+      currentSegment.push({
+        idx,
+        x: padLeft + idx * slotW + slotW / 2,
+        y: padTop + plotH * (1 - d.cacheHitRate),
+      });
+    } else if (currentSegment.length > 0) {
+      if (currentSegment.length === 1) {
+        isolatedActiveIndices.add(currentSegment[0].idx);
+      }
+      segments.push(currentSegment);
+      currentSegment = [];
+    }
+  });
+  if (currentSegment.length > 0) {
+    if (currentSegment.length === 1) {
+      isolatedActiveIndices.add(currentSegment[0].idx);
+    }
+    segments.push(currentSegment);
+  }
+
+  const linePath = buildSegmentedSmoothLinePath(segments, padTop, padTop + plotH);
+
+  const safeHoveredIdx =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < daily.length ? hoveredIdx : null;
+  const hovered = safeHoveredIdx !== null ? daily[safeHoveredIdx] : null;
+  const hoveredPct = safeHoveredIdx !== null ? ((safeHoveredIdx + 0.5) / daily.length) * 100 : 0;
   const flipLeft = hoveredPct > 60;
   const labelStep = Math.max(1, Math.ceil((daily.length * 46) / plotW));
   const target70Y = padTop + plotH * 0.3;
@@ -119,11 +143,11 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
             strokeDasharray="4 4"
           />
 
-          {hoveredIdx !== null && (
+          {safeHoveredIdx !== null && (
             <line
-              x1={padLeft + hoveredIdx * slotW + slotW / 2}
+              x1={padLeft + safeHoveredIdx * slotW + slotW / 2}
               y1={padTop}
-              x2={padLeft + hoveredIdx * slotW + slotW / 2}
+              x2={padLeft + safeHoveredIdx * slotW + slotW / 2}
               y2={padTop + plotH}
               stroke="var(--ts-border)"
               strokeWidth="1"
@@ -132,7 +156,7 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
 
           {daily.map((d, idx) => {
             const x = padLeft + idx * slotW + (slotW - barW) / 2;
-            const dimmed = hoveredIdx !== null && hoveredIdx !== idx;
+            const dimmed = safeHoveredIdx !== null && safeHoveredIdx !== idx;
 
             const hCache = (d.cacheReadTokens / maxPrimary) * plotH;
             const hInput = (d.inputTokens / maxPrimary) * plotH;
@@ -199,7 +223,7 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
             );
           })}
 
-          {daily.length > 1 && (
+          {linePath.length > 0 && (
             <path
               fill="none"
               stroke="var(--ts-rate)"
@@ -211,15 +235,19 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
             />
           )}
 
-          {linePoints.map((pt, idx) => {
-            const active = hoveredIdx === idx;
-            if (!active && daily.length > 10) return null;
+          {daily.map((d, idx) => {
+            if (d.stepCount === 0) return null;
+            const active = safeHoveredIdx === idx;
+            const isIsolated = isolatedActiveIndices.has(idx);
+            if (!active && !isIsolated && daily.length > 10) return null;
+            const ptX = padLeft + idx * slotW + slotW / 2;
+            const ptY = padTop + plotH * (1 - d.cacheHitRate);
             return (
               <circle
-                key={`dot-${daily[idx].date}`}
-                cx={pt.x}
-                cy={pt.y}
-                r={active ? 4 : 2}
+                key={`dot-${d.date}`}
+                cx={ptX}
+                cy={ptY}
+                r={active ? 4 : isIsolated ? 2.5 : 2}
                 fill={active ? "var(--ts-bg)" : "var(--ts-rate)"}
                 stroke="var(--ts-rate)"
                 strokeWidth={active ? 2 : 0}
@@ -252,7 +280,9 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
             </div>
             <div className="popover-row">
               <span>Hit rate</span>
-              <strong>{formatPercent(hovered.cacheHitRate)}</strong>
+              <strong>
+                {hovered.stepCount > 0 ? formatPercent(hovered.cacheHitRate) : "—"}
+              </strong>
             </div>
             <div className="popover-row">
               <span>Cached</span>

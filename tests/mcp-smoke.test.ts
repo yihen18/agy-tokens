@@ -111,6 +111,8 @@ test("bundled dist/server.mjs serves MCP App resources, tools, and pricing persi
     const tools = (toolsRes.result as { tools: Array<Record<string, unknown>> }).tools;
     const openTool = tools.find((t) => t.name === "open_dashboard");
     assert.ok(openTool);
+    assert.equal(typeof openTool.description, "string");
+    assert.ok((openTool.description as string).length > 0);
     const meta = openTool._meta as Record<string, unknown>;
     assert.equal((meta.ui as Record<string, unknown>).resourceUri, "ui://agy-tokens/app.html");
     const agyUi = meta["com.google.antigravity/ui"] as { entrypoints: Array<{ type: string }> };

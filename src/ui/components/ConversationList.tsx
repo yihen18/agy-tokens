@@ -33,12 +33,14 @@ function formatChildType(kind?: "subagent" | "btw"): string {
 
 export function ConversationList({
   conversations,
+  totalCount,
   search,
   onSearchChange,
   onSearchSubmit,
   onSelectConversation,
 }: {
   conversations: ConversationSummary[];
+  totalCount?: number;
   search: string;
   onSearchChange: (val: string) => void;
   onSearchSubmit: (val: string) => void;
@@ -69,7 +71,11 @@ export function ConversationList({
       <div className="panel-header">
         <div>
           <h2 className="panel-title">Conversations</h2>
-          <div className="brand-meta">Select a conversation to inspect per-step cache hits</div>
+          <div className="brand-meta">
+            {totalCount && totalCount > conversations.length
+              ? `Showing latest ${conversations.length} of ${totalCount} conversations · Select one to inspect per-step cache hits`
+              : "Select a conversation to inspect per-step cache hits"}
+          </div>
         </div>
 
         <div className="toolbar">

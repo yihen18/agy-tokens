@@ -36777,21 +36777,49 @@ function normalizePricingConfig(raw) {
     rules
   };
 }
+function mergeNewBuiltins(config2, knownBuiltinIds, builtinRules = DEFAULT_PRICING_CONFIG.rules) {
+  const knownSet = new Set(knownBuiltinIds);
+  const existingIds = new Set(config2.rules.map((r) => r.id));
+  const existingPatterns = new Set(config2.rules.map((r) => r.pattern.toLowerCase()));
+  const additions = [];
+  for (const b of builtinRules) {
+    if (b.pattern === "*") continue;
+    if (knownSet.has(b.id)) continue;
+    if (existingIds.has(b.id)) continue;
+    if (existingPatterns.has(b.pattern.toLowerCase())) continue;
+    additions.push({ ...b });
+  }
+  if (additions.length === 0) {
+    return config2;
+  }
+  const rules = [...config2.rules];
+  const fallbackIdx = rules.findIndex((r) => r.pattern === "*");
+  if (fallbackIdx >= 0) {
+    rules.splice(fallbackIdx, 0, ...additions);
+  } else {
+    rules.push(...additions);
+  }
+  return {
+    ...config2,
+    rules
+  };
+}
 function loadPricingConfig(dataDir) {
   const filePath = pricingFilePath(dataDir);
   if (!fs.existsSync(filePath)) {
-    const defaults = cloneDefaultPricingConfig();
-    try {
-      atomicWriteJson(filePath, defaults);
-    } catch (err) {
-      console.error("[agy-tokens] Failed to write default pricing.json:", err);
-    }
-    return defaults;
+    return cloneDefaultPricingConfig();
   }
   try {
     const text = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(text);
-    return normalizePricingConfig(parsed);
+    const normalized = normalizePricingConfig(parsed);
+    if (parsed && typeof parsed === "object" && Array.isArray(parsed.knownBuiltinIds)) {
+      const knownIds = parsed.knownBuiltinIds.filter(
+        (id) => typeof id === "string" && id.trim().length > 0
+      );
+      return mergeNewBuiltins(normalized, knownIds);
+    }
+    return normalized;
   } catch (err) {
     console.error("[agy-tokens] Failed to parse pricing.json, using defaults:", err);
     return cloneDefaultPricingConfig();
@@ -36799,8 +36827,16 @@ function loadPricingConfig(dataDir) {
 }
 function savePricingConfig(dataDir, config2) {
   const normalized = normalizePricingConfig(config2);
-  atomicWriteJson(pricingFilePath(dataDir), normalized);
+  const persisted = {
+    ...normalized,
+    knownBuiltinIds: DEFAULT_PRICING_CONFIG.rules.map((r) => r.id)
+  };
+  atomicWriteJson(pricingFilePath(dataDir), persisted);
   return normalized;
+}
+function resetPricingConfig(dataDir) {
+  fs.rmSync(pricingFilePath(dataDir), { force: true });
+  return cloneDefaultPricingConfig();
 }
 function matchPricingRule(model, config2) {
   const lower = model.toLowerCase();
@@ -37066,7 +37102,7 @@ function buildConversationSteps(conversation, pricingConfig, allConversations) {
     cacheSavingsUsd += s.savedUsd;
     modelCounts.set(s.model, (modelCounts.get(s.model) ?? 0) + 1);
   }
-  let primaryModel = conversation.models[0] ?? "unknown";
+  let primaryModel = targetConversation.models[0] ?? "unknown";
   let maxCount = -1;
   for (const [m, count] of modelCounts.entries()) {
     if (count > maxCount) {
@@ -37499,6 +37535,8 @@ import fs2 from "node:fs";
 import os from "node:os";
 import path2 from "node:path";
 var INDEX_VERSION = 1;
+var INDEX_FLUSH_INTERVAL_MS = 1e4;
+var indexCacheByPath = /* @__PURE__ */ new Map();
 function getDefaultRoots() {
   const home = os.homedir();
   const candidates = [
@@ -37680,11 +37718,55 @@ function saveIndex(indexPath, index) {
   fs2.writeFileSync(tmpPath, JSON.stringify(index), "utf8");
   fs2.renameSync(tmpPath, indexPath);
 }
+function persistEntry(indexPath, entry) {
+  if (entry.flushTimer) {
+    clearTimeout(entry.flushTimer);
+    entry.flushTimer = void 0;
+  }
+  saveIndex(indexPath, entry.index);
+  entry.dirty = false;
+  entry.lastSavedAt = Date.now();
+}
+function flushPendingIndexes() {
+  for (const [indexPath, entry] of indexCacheByPath.entries()) {
+    if (entry.flushTimer) {
+      clearTimeout(entry.flushTimer);
+      entry.flushTimer = void 0;
+    }
+    if (!entry.dirty) continue;
+    try {
+      persistEntry(indexPath, entry);
+    } catch (err) {
+      console.error("[agy-tokens] Failed to flush index-v1.json:", err);
+    }
+  }
+}
 function scanTranscripts(dataDir, options) {
   const roots = options?.roots ?? getDefaultRoots();
   const forceRescan = Boolean(options?.forceRescan);
-  const indexPath = path2.join(dataDir, "index-v1.json");
-  const index = forceRescan ? { version: INDEX_VERSION, files: {} } : loadIndex(indexPath);
+  const indexPath = path2.resolve(dataDir, "index-v1.json");
+  let cacheEntry = forceRescan ? void 0 : indexCacheByPath.get(indexPath);
+  if (forceRescan) {
+    const existingEntry = indexCacheByPath.get(indexPath);
+    if (existingEntry?.flushTimer) {
+      clearTimeout(existingEntry.flushTimer);
+    }
+    cacheEntry = {
+      index: { version: INDEX_VERSION, files: {} },
+      dirty: true,
+      lastSavedAt: 0
+    };
+    indexCacheByPath.set(indexPath, cacheEntry);
+  } else if (!cacheEntry) {
+    const hadDiskFile = fs2.existsSync(indexPath);
+    cacheEntry = {
+      index: loadIndex(indexPath),
+      dirty: false,
+      lastSavedAt: hadDiskFile ? Date.now() : 0
+    };
+    indexCacheByPath.set(indexPath, cacheEntry);
+  }
+  const index = cacheEntry.index;
   const seenPaths = /* @__PURE__ */ new Set();
   const scannedRoots = [];
   let dirty = forceRescan;
@@ -37762,10 +37844,30 @@ function scanTranscripts(dataDir, options) {
     }
   }
   if (dirty) {
-    try {
-      saveIndex(indexPath, index);
-    } catch (err) {
-      console.error("[agy-tokens] Failed to persist index-v1.json:", err);
+    cacheEntry.dirty = true;
+  }
+  if (cacheEntry.dirty) {
+    const nowMs = Date.now();
+    const shouldFlushNow = forceRescan || Boolean(options?.flushImmediately) || cacheEntry.lastSavedAt === 0 || nowMs - cacheEntry.lastSavedAt >= INDEX_FLUSH_INTERVAL_MS;
+    if (shouldFlushNow) {
+      try {
+        persistEntry(indexPath, cacheEntry);
+      } catch (err) {
+        console.error("[agy-tokens] Failed to persist index-v1.json:", err);
+      }
+    } else if (!cacheEntry.flushTimer) {
+      const delayMs = Math.max(50, INDEX_FLUSH_INTERVAL_MS - (nowMs - cacheEntry.lastSavedAt));
+      const targetEntry = cacheEntry;
+      targetEntry.flushTimer = setTimeout(() => {
+        targetEntry.flushTimer = void 0;
+        if (!targetEntry.dirty) return;
+        try {
+          persistEntry(indexPath, targetEntry);
+        } catch (err) {
+          console.error("[agy-tokens] Failed to flush index-v1.json:", err);
+        }
+      }, delayMs);
+      targetEntry.flushTimer.unref();
     }
   }
   const conversations = [];
@@ -37832,6 +37934,7 @@ function loadTitlesCache(dataDir) {
     cacheByPath.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, map: map2 });
   } catch (err) {
     console.error("[agy-tokens] Failed to parse titles.json:", err);
+    cacheByPath.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, map: map2 });
   }
   return map2;
 }
@@ -37978,6 +38081,7 @@ async function main() {
     "open_dashboard",
     {
       title: "Token Usage",
+      description: "Open the interactive Token Usage dashboard UI to inspect token consumption, prompt cache hit rate, per-step cache misses, and estimated cost savings.",
       inputSchema: DashboardFilterSchema,
       _meta: {
         ui: {
@@ -38009,7 +38113,9 @@ async function main() {
         days: DashboardFilterSchema.days,
         surface: DashboardFilterSchema.surface,
         model: DashboardFilterSchema.model,
-        limit: external_exports.number().int().min(1).max(50).optional().describe("Maximum number of top conversations to include in the response. Defaults to 10.")
+        limit: external_exports.number().int().min(1).max(50).optional().describe(
+          "Maximum number of most recently active conversations to include in the response. Defaults to 10."
+        )
       }
     },
     async (args) => {
@@ -38121,7 +38227,7 @@ async function main() {
     async ({ reset, rules }) => {
       let saved;
       if (reset) {
-        saved = savePricingConfig(options.dataDir, cloneDefaultPricingConfig());
+        saved = resetPricingConfig(options.dataDir);
       } else if (rules) {
         saved = savePricingConfig(options.dataDir, {
           version: 1,
@@ -38137,6 +38243,15 @@ async function main() {
       };
     }
   );
+  const handleShutdown = () => {
+    flushPendingIndexes();
+    process.exit(0);
+  };
+  process.on("beforeExit", () => {
+    flushPendingIndexes();
+  });
+  process.on("SIGTERM", handleShutdown);
+  process.on("SIGINT", handleShutdown);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

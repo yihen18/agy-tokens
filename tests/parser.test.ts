@@ -13,12 +13,17 @@ import {
   cloneDefaultPricingConfig,
   loadPricingConfig,
   matchPricingRule,
+  mergeNewBuiltins,
+  resetPricingConfig,
+  savePricingConfig,
 } from "../src/server/pricing.js";
 import {
   extractSubagentInfoFromSystemMessage,
   extractTitleFromUserInput,
+  flushPendingIndexes,
   scanTranscripts,
 } from "../src/server/scanner.js";
+import { buildSegmentedSmoothLinePath } from "../src/ui/utils/chartPath.js";
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -596,12 +601,12 @@ test("default pricing uses 6 Antigravity v1 rules and handles corrupt/custom pri
   assert.equal(matchPricingRule("claude-sonnet-5-5", defaults).rule.label, "Claude Sonnet 5.5");
   assert.equal(matchPricingRule("unknown-model", defaults).isFallback, true);
 
-  // Initial load creates v1 pricing.json
+  // Initial load returns defaults without writing pricing.json on disk
   const dataDir1 = makeTempDir("ts-pricing-init-");
   const initialized = loadPricingConfig(dataDir1);
   assert.equal(initialized.version, 1);
   assert.equal(initialized.rules.length, 6);
-  assert.ok(fs.existsSync(path.join(dataDir1, "pricing.json")));
+  assert.equal(fs.existsSync(path.join(dataDir1, "pricing.json")), false);
 
   // Corrupt pricing.json falls back cleanly to v1 defaults
   const dataDir2 = makeTempDir("ts-pricing-corrupt-");
@@ -627,4 +632,185 @@ test("default pricing uses 6 Antigravity v1 rules and handles corrupt/custom pri
   assert.equal(custom.rules.length, 2);
   assert.equal(custom.rules[0].pattern, "my-model");
   assert.equal(custom.rules[1].pattern, "*");
+});
+
+test("savePricingConfig, resetPricingConfig, and mergeNewBuiltins handle upgrades cleanly", () => {
+  const dataDir = makeTempDir("ts-pricing-upgrade-");
+  const defaults = cloneDefaultPricingConfig();
+
+  // Saving custom prices writes pricing.json with knownBuiltinIds; reset deletes it
+  const edited = {
+    ...defaults,
+    rules: defaults.rules.map((r) =>
+      r.id === "opus-5-5" ? { ...r, inputPerM: 9.5 } : r,
+    ),
+  };
+  savePricingConfig(dataDir, edited);
+  const pricingPath = path.join(dataDir, "pricing.json");
+  assert.ok(fs.existsSync(pricingPath));
+  const rawSaved = JSON.parse(fs.readFileSync(pricingPath, "utf8")) as {
+    knownBuiltinIds?: string[];
+  };
+  assert.ok(Array.isArray(rawSaved.knownBuiltinIds));
+  assert.equal(rawSaved.knownBuiltinIds.length, defaults.rules.length);
+
+  const resetResult = resetPricingConfig(dataDir);
+  assert.equal(fs.existsSync(pricingPath), false);
+  assert.equal(resetResult.rules.find((r) => r.id === "opus-5-5")?.inputPerM, 4.0);
+
+  // Saved file with older knownBuiltinIds merges newly added built-ins before * without overwriting edits or restoring deleted rules
+  fs.writeFileSync(
+    pricingPath,
+    JSON.stringify({
+      version: 1,
+      currency: "USD",
+      knownBuiltinIds: ["gemini-4-carbon", "gemini-4-hydrogen", "opus-5-5", "sonnet-5-5", "fallback"],
+      rules: [
+        {
+          id: "opus-5-5",
+          pattern: "opus",
+          label: "My Custom Opus",
+          inputPerM: 9.5,
+          cacheReadPerM: 0.2,
+          outputPerM: 20.0,
+        },
+        {
+          id: "fallback",
+          pattern: "*",
+          label: "Fallback",
+          inputPerM: 3.0,
+          cacheReadPerM: 0.15,
+          outputPerM: 15.0,
+        },
+      ],
+    }),
+    "utf8",
+  );
+
+  const loaded = loadPricingConfig(dataDir);
+  assert.equal(loaded.rules.find((r) => r.id === "opus-5-5")?.inputPerM, 9.5);
+  assert.equal(loaded.rules.find((r) => r.id === "gemini-4-carbon"), undefined);
+  const neonIdx = loaded.rules.findIndex((r) => r.id === "gemini-4-neon");
+  const fallbackIdx = loaded.rules.findIndex((r) => r.pattern === "*");
+  assert.ok(neonIdx >= 0 && neonIdx < fallbackIdx);
+
+  // mergeNewBuiltins inserts future built-in models before * and skips duplicates by id or pattern
+  const futureMerged = mergeNewBuiltins(
+    loaded,
+    defaults.rules.map((r) => r.id),
+    [
+      ...defaults.rules,
+      {
+        id: "gemini-5-pro",
+        pattern: "gemini-5-pro",
+        label: "Gemini 5 Pro",
+        inputPerM: 5.0,
+        cacheReadPerM: 0.25,
+        outputPerM: 25.0,
+      },
+      {
+        id: "opus-dup",
+        pattern: "opus",
+        label: "Duplicate Pattern",
+        inputPerM: 1.0,
+        cacheReadPerM: 0.1,
+        outputPerM: 2.0,
+      },
+    ],
+  );
+  assert.equal(futureMerged.rules.some((r) => r.id === "gemini-5-pro"), true);
+  assert.equal(futureMerged.rules.some((r) => r.id === "opus-dup"), false);
+  const futureIdx = futureMerged.rules.findIndex((r) => r.id === "gemini-5-pro");
+  const futureFallbackIdx = futureMerged.rules.findIndex((r) => r.pattern === "*");
+  assert.ok(futureIdx >= 0 && futureIdx < futureFallbackIdx);
+});
+
+test("scanTranscripts throttles index-v1.json writes in memory and flushes on demand", () => {
+  const root = makeTempDir("ts-cache-brain-");
+  const dataDir = makeTempDir("ts-cache-data-");
+  const convId = "cache-conv-001";
+  const logsDir = path.join(root, convId, ".system_generated", "logs");
+  fs.mkdirSync(logsDir, { recursive: true });
+  const transcriptPath = path.join(logsDir, "transcript.jsonl");
+  const indexPath = path.join(dataDir, "index-v1.json");
+
+  fs.writeFileSync(
+    transcriptPath,
+    JSON.stringify({
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      created_at: "2026-12-10T03:00:00Z",
+      model: "gemini-4-neon-high",
+      input_tokens: 1000,
+      cache_read_tokens: 0,
+      output_tokens: 100,
+    }) + "\n",
+    "utf8",
+  );
+
+  // Initial scan persists immediately because no index-v1.json existed yet.
+  const res1 = scanTranscripts(dataDir, { roots: [{ surface: "app", path: root }] });
+  assert.equal(res1.conversations.length, 1);
+  assert.ok(fs.existsSync(indexPath));
+  const mtime1 = fs.statSync(indexPath).mtimeMs;
+
+  // Rapid subsequent append updates in-memory cache immediately without rewriting disk right away.
+  fs.appendFileSync(
+    transcriptPath,
+    JSON.stringify({
+      step_index: 2,
+      type: "PLANNER_RESPONSE",
+      created_at: "2026-12-10T03:00:10Z",
+      model: "gemini-4-neon-high",
+      input_tokens: 500,
+      cache_read_tokens: 1000,
+      output_tokens: 120,
+    }) + "\n",
+    "utf8",
+  );
+
+  const res2 = scanTranscripts(dataDir, { roots: [{ surface: "app", path: root }] });
+  assert.equal(res2.conversations[0].steps.length, 2);
+  const diskBeforeFlush = JSON.parse(fs.readFileSync(indexPath, "utf8")) as {
+    files: Record<string, { stepsByIndex: Record<string, unknown> }>;
+  };
+  assert.equal(Object.keys(diskBeforeFlush.files[transcriptPath].stepsByIndex).length, 1);
+  assert.equal(fs.statSync(indexPath).mtimeMs, mtime1);
+
+  // Explicit flush persists pending in-memory changes to disk.
+  flushPendingIndexes();
+  const diskAfterFlush = JSON.parse(fs.readFileSync(indexPath, "utf8")) as {
+    files: Record<string, { stepsByIndex: Record<string, unknown> }>;
+  };
+  assert.equal(Object.keys(diskAfterFlush.files[transcriptPath].stepsByIndex).length, 2);
+
+  // forceRescan rebuilds from disk and flushes immediately.
+  const res3 = scanTranscripts(dataDir, {
+    roots: [{ surface: "app", path: root }],
+    forceRescan: true,
+  });
+  assert.equal(res3.conversations[0].steps.length, 2);
+});
+
+test("buildSegmentedSmoothLinePath breaks curves across idle gaps and skips single-point segments", () => {
+  const pathStr = buildSegmentedSmoothLinePath(
+    [
+      [
+        { x: 10, y: 20 },
+        { x: 30, y: 40 },
+      ],
+      [{ x: 50, y: 30 }],
+      [
+        { x: 70, y: 50 },
+        { x: 90, y: 10 },
+      ],
+    ],
+    0,
+    100,
+  );
+  const moveCount = (pathStr.match(/\bM /g) ?? []).length;
+  assert.equal(moveCount, 2);
+  assert.ok(pathStr.includes("M 10.0 20.0"));
+  assert.ok(pathStr.includes("M 70.0 50.0"));
+  assert.ok(!pathStr.includes("50.0 30.0"));
 });

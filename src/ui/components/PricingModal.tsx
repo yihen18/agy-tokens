@@ -1,26 +1,58 @@
 import { useEffect, useState } from "react";
 import type { PricingRule } from "../../shared/types.js";
-import { CloseIcon, PlusIcon, RotateCcwIcon, TrashIcon } from "./Icons.js";
+import { AlertIcon, CloseIcon, PlusIcon, RotateCcwIcon, TrashIcon } from "./Icons.js";
+
+interface DraftPricingRule {
+  id: string;
+  pattern: string;
+  label: string;
+  inputPerM: string;
+  cacheReadPerM: string;
+  outputPerM: string;
+  isFallback: boolean;
+}
+
+function toDraftRules(rules: PricingRule[]): DraftPricingRule[] {
+  return rules.map((r) => ({
+    id: r.id,
+    pattern: r.pattern,
+    label: r.label,
+    inputPerM: String(r.inputPerM),
+    cacheReadPerM: String(r.cacheReadPerM),
+    outputPerM: String(r.outputPerM),
+    isFallback: r.pattern === "*",
+  }));
+}
+
+function parseNonNegativePrice(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+}
 
 export function PricingModal({
   initialRules,
   saving,
+  error,
   onSave,
   onReset,
   onClose,
 }: {
   initialRules: PricingRule[];
   saving: boolean;
+  error?: string | null;
   onSave: (rules: PricingRule[]) => Promise<void>;
   onReset: () => Promise<void>;
   onClose: () => void;
 }) {
-  const [rules, setRules] = useState<PricingRule[]>(() =>
-    initialRules.map((r) => ({ ...r })),
-  );
+  const [rules, setRules] = useState<DraftPricingRule[]>(() => toDraftRules(initialRules));
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
-    setRules(initialRules.map((r) => ({ ...r })));
+    setRules(toDraftRules(initialRules));
+    setValidationError(null);
   }, [initialRules]);
 
   useEffect(() => {
@@ -31,27 +63,81 @@ export function PricingModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  function updateRule(idx: number, patch: Partial<PricingRule>) {
+  function updateRule(idx: number, patch: Partial<DraftPricingRule>) {
+    setValidationError(null);
     setRules((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   }
 
   function addRule() {
+    setValidationError(null);
     setRules((prev) => [
       {
         id: `custom-${Date.now()}`,
         pattern: "custom-model",
         label: "Custom Model",
-        inputPerM: 1.0,
-        cacheReadPerM: 0.25,
-        outputPerM: 5.0,
+        inputPerM: "1",
+        cacheReadPerM: "0.25",
+        outputPerM: "5",
+        isFallback: false,
       },
       ...prev,
     ]);
   }
 
   function removeRule(idx: number) {
+    setValidationError(null);
     setRules((prev) => prev.filter((_, i) => i !== idx));
   }
+
+  function handleSubmit() {
+    let fallbackCount = 0;
+    const parsed: PricingRule[] = [];
+
+    for (let i = 0; i < rules.length; i++) {
+      const r = rules[i];
+      const label = r.label.trim();
+      const pattern = r.pattern.trim();
+      if (!label) {
+        setValidationError(`Rule #${i + 1}: Label cannot be empty.`);
+        return;
+      }
+      if (!pattern) {
+        setValidationError(`Rule "${label}": Pattern cannot be empty.`);
+        return;
+      }
+      if (pattern === "*") {
+        fallbackCount++;
+        if (fallbackCount > 1) {
+          setValidationError("Only one fallback (*) rule is allowed.");
+          return;
+        }
+      }
+
+      const inputPerM = parseNonNegativePrice(r.inputPerM);
+      const cacheReadPerM = parseNonNegativePrice(r.cacheReadPerM);
+      const outputPerM = parseNonNegativePrice(r.outputPerM);
+      if (inputPerM === null || cacheReadPerM === null || outputPerM === null) {
+        setValidationError(
+          `Rule "${label}": Prices must be valid non-negative numbers.`,
+        );
+        return;
+      }
+
+      parsed.push({
+        id: r.id,
+        pattern,
+        label,
+        inputPerM,
+        cacheReadPerM,
+        outputPerM,
+      });
+    }
+
+    setValidationError(null);
+    void onSave(parsed);
+  }
+
+  const displayedError = validationError || error;
 
   return (
     <div
@@ -104,7 +190,7 @@ export function PricingModal({
                       className="input"
                       style={{ width: 155 }}
                       value={rule.pattern}
-                      disabled={rule.pattern === "*"}
+                      disabled={rule.isFallback}
                       onChange={(e) => updateRule(idx, { pattern: e.target.value })}
                     />
                   </td>
@@ -113,13 +199,12 @@ export function PricingModal({
                       $
                       <input
                         className="input price-input"
-                        type="number"
-                        step="0.01"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         value={rule.inputPerM}
                         onChange={(e) =>
                           updateRule(idx, {
-                            inputPerM: Math.max(0, Number(e.target.value) || 0),
+                            inputPerM: e.target.value,
                           })
                         }
                       />
@@ -130,13 +215,12 @@ export function PricingModal({
                       $
                       <input
                         className="input price-input"
-                        type="number"
-                        step="0.01"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         value={rule.cacheReadPerM}
                         onChange={(e) =>
                           updateRule(idx, {
-                            cacheReadPerM: Math.max(0, Number(e.target.value) || 0),
+                            cacheReadPerM: e.target.value,
                           })
                         }
                       />
@@ -147,20 +231,19 @@ export function PricingModal({
                       $
                       <input
                         className="input price-input"
-                        type="number"
-                        step="0.01"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         value={rule.outputPerM}
                         onChange={(e) =>
                           updateRule(idx, {
-                            outputPerM: Math.max(0, Number(e.target.value) || 0),
+                            outputPerM: e.target.value,
                           })
                         }
                       />
                     </span>
                   </td>
                   <td>
-                    {rule.pattern !== "*" && (
+                    {!rule.isFallback && (
                       <button
                         type="button"
                         className="btn btn-icon btn-ghost"
@@ -177,13 +260,28 @@ export function PricingModal({
           </table>
         </div>
 
+        {displayedError && (
+          <div className="error-banner" role="alert">
+            <AlertIcon size={15} />
+            <span>{displayedError}</span>
+          </div>
+        )}
+
         <div className="modal-footer">
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="btn" onClick={addRule} disabled={saving}>
               <PlusIcon />
               Add rule
             </button>
-            <button type="button" className="btn" onClick={onReset} disabled={saving}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setValidationError(null);
+                void onReset();
+              }}
+              disabled={saving}
+            >
               <RotateCcwIcon />
               Reset defaults
             </button>
@@ -192,7 +290,7 @@ export function PricingModal({
             type="button"
             className="btn btn-primary"
             disabled={saving}
-            onClick={() => onSave(rules)}
+            onClick={handleSubmit}
           >
             {saving ? "Saving..." : "Save changes"}
           </button>

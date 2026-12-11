@@ -14,9 +14,10 @@ import {
 import {
   cloneDefaultPricingConfig,
   loadPricingConfig,
+  resetPricingConfig,
   savePricingConfig,
 } from "./pricing.js";
-import { type BrainRoot, scanTranscripts } from "./scanner.js";
+import { type BrainRoot, flushPendingIndexes, scanTranscripts } from "./scanner.js";
 import { applyTitlesCache, loadTitlesCache } from "./titles.js";
 
 const APP_URI = "ui://agy-tokens/app.html";
@@ -183,6 +184,8 @@ async function main() {
     "open_dashboard",
     {
       title: "Token Usage",
+      description:
+        "Open the interactive Token Usage dashboard UI to inspect token consumption, prompt cache hit rate, per-step cache misses, and estimated cost savings.",
       inputSchema: DashboardFilterSchema,
       _meta: {
         ui: {
@@ -222,7 +225,9 @@ async function main() {
           .min(1)
           .max(50)
           .optional()
-          .describe("Maximum number of top conversations to include in the response. Defaults to 10."),
+          .describe(
+            "Maximum number of most recently active conversations to include in the response. Defaults to 10.",
+          ),
       },
     },
     async (args) => {
@@ -338,7 +343,7 @@ async function main() {
     async ({ reset, rules }) => {
       let saved: PricingConfig;
       if (reset) {
-        saved = savePricingConfig(options.dataDir, cloneDefaultPricingConfig());
+        saved = resetPricingConfig(options.dataDir);
       } else if (rules) {
         saved = savePricingConfig(options.dataDir, {
           version: 1,
@@ -354,6 +359,16 @@ async function main() {
       };
     },
   );
+
+  const handleShutdown = () => {
+    flushPendingIndexes();
+    process.exit(0);
+  };
+  process.on("beforeExit", () => {
+    flushPendingIndexes();
+  });
+  process.on("SIGTERM", handleShutdown);
+  process.on("SIGINT", handleShutdown);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

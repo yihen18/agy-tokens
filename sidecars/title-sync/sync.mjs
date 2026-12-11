@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const MAX_PAGES = 20;
+const MAX_PAGES = 100;
 const DEFAULT_INTERVAL_MS = 30_000;
 
 function defaultDataDir() {
@@ -29,6 +29,7 @@ export async function syncOnce(options = {}) {
 
   const conversations = {};
   let pageToken = "";
+  let truncated = false;
 
   for (let page = 0; page < MAX_PAGES; page++) {
     const body = { pageSize: 100, includeArchived: true };
@@ -76,7 +77,16 @@ export async function syncOnce(options = {}) {
 
     const next = typeof data.nextPageToken === "string" ? data.nextPageToken.trim() : "";
     if (!next) break;
+    if (page === MAX_PAGES - 1) {
+      truncated = true;
+    }
     pageToken = next;
+  }
+
+  if (truncated) {
+    console.warn(
+      "[agy-tokens/title-sync] Reached MAX_PAGES limit; some older conversation titles may be omitted.",
+    );
   }
 
   const keys = Object.keys(conversations).sort();

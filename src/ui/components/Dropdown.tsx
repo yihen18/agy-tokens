@@ -24,7 +24,7 @@ export function Dropdown({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const active = options.find((o) => o.value === value) ?? options[0];
+  const active = options.find((o) => o.value === value) ?? (value ? undefined : options[0]);
 
   useEffect(() => {
     if (!open) return;

@@ -37,6 +37,16 @@ interface IndexStore {
 }
 
 const INDEX_VERSION = 1;
+const INDEX_FLUSH_INTERVAL_MS = 10_000;
+
+interface MemoryIndexEntry {
+  index: IndexStore;
+  dirty: boolean;
+  lastSavedAt: number;
+  flushTimer?: ReturnType<typeof setTimeout>;
+}
+
+const indexCacheByPath = new Map<string, MemoryIndexEntry>();
 
 export function getDefaultRoots(): BrainRoot[] {
   const home = os.homedir();
@@ -279,14 +289,62 @@ function saveIndex(indexPath: string, index: IndexStore): void {
   fs.renameSync(tmpPath, indexPath);
 }
 
+function persistEntry(indexPath: string, entry: MemoryIndexEntry): void {
+  if (entry.flushTimer) {
+    clearTimeout(entry.flushTimer);
+    entry.flushTimer = undefined;
+  }
+  saveIndex(indexPath, entry.index);
+  entry.dirty = false;
+  entry.lastSavedAt = Date.now();
+}
+
+export function flushPendingIndexes(): void {
+  for (const [indexPath, entry] of indexCacheByPath.entries()) {
+    if (entry.flushTimer) {
+      clearTimeout(entry.flushTimer);
+      entry.flushTimer = undefined;
+    }
+    if (!entry.dirty) continue;
+    try {
+      persistEntry(indexPath, entry);
+    } catch (err) {
+      console.error("[agy-tokens] Failed to flush index-v1.json:", err);
+    }
+  }
+}
+
 export function scanTranscripts(
   dataDir: string,
-  options?: { roots?: BrainRoot[]; forceRescan?: boolean },
+  options?: { roots?: BrainRoot[]; forceRescan?: boolean; flushImmediately?: boolean },
 ): { conversations: ConversationRecord[]; scannedRoots: string[] } {
   const roots = options?.roots ?? getDefaultRoots();
   const forceRescan = Boolean(options?.forceRescan);
-  const indexPath = path.join(dataDir, "index-v1.json");
-  const index = forceRescan ? { version: INDEX_VERSION, files: {} } : loadIndex(indexPath);
+  const indexPath = path.resolve(dataDir, "index-v1.json");
+
+  let cacheEntry = forceRescan ? undefined : indexCacheByPath.get(indexPath);
+  if (forceRescan) {
+    const existingEntry = indexCacheByPath.get(indexPath);
+    if (existingEntry?.flushTimer) {
+      clearTimeout(existingEntry.flushTimer);
+    }
+    cacheEntry = {
+      index: { version: INDEX_VERSION, files: {} },
+      dirty: true,
+      lastSavedAt: 0,
+    };
+    indexCacheByPath.set(indexPath, cacheEntry);
+  } else if (!cacheEntry) {
+    const hadDiskFile = fs.existsSync(indexPath);
+    cacheEntry = {
+      index: loadIndex(indexPath),
+      dirty: false,
+      lastSavedAt: hadDiskFile ? Date.now() : 0,
+    };
+    indexCacheByPath.set(indexPath, cacheEntry);
+  }
+
+  const index = cacheEntry.index;
 
   const seenPaths = new Set<string>();
   const scannedRoots: string[] = [];
@@ -380,10 +438,36 @@ export function scanTranscripts(
   }
 
   if (dirty) {
-    try {
-      saveIndex(indexPath, index);
-    } catch (err) {
-      console.error("[agy-tokens] Failed to persist index-v1.json:", err);
+    cacheEntry.dirty = true;
+  }
+
+  if (cacheEntry.dirty) {
+    const nowMs = Date.now();
+    const shouldFlushNow =
+      forceRescan ||
+      Boolean(options?.flushImmediately) ||
+      cacheEntry.lastSavedAt === 0 ||
+      nowMs - cacheEntry.lastSavedAt >= INDEX_FLUSH_INTERVAL_MS;
+
+    if (shouldFlushNow) {
+      try {
+        persistEntry(indexPath, cacheEntry);
+      } catch (err) {
+        console.error("[agy-tokens] Failed to persist index-v1.json:", err);
+      }
+    } else if (!cacheEntry.flushTimer) {
+      const delayMs = Math.max(50, INDEX_FLUSH_INTERVAL_MS - (nowMs - cacheEntry.lastSavedAt));
+      const targetEntry = cacheEntry;
+      targetEntry.flushTimer = setTimeout(() => {
+        targetEntry.flushTimer = undefined;
+        if (!targetEntry.dirty) return;
+        try {
+          persistEntry(indexPath, targetEntry);
+        } catch (err) {
+          console.error("[agy-tokens] Failed to flush index-v1.json:", err);
+        }
+      }, delayMs);
+      targetEntry.flushTimer.unref();
     }
   }
 

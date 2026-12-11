@@ -80,9 +80,11 @@ export function StepTimeline({
   }));
   const linePath = buildSmoothLinePath(linePoints, padTop, padTop + plotH);
 
-  const hovered = hoveredIdx !== null ? steps[hoveredIdx] : null;
+  const safeHoveredIdx =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < steps.length ? hoveredIdx : null;
+  const hovered = safeHoveredIdx !== null ? steps[safeHoveredIdx] : null;
   const hoveredPct =
-    hoveredIdx !== null ? ((hoveredIdx + 0.5) / Math.max(1, steps.length)) * 100 : 0;
+    safeHoveredIdx !== null ? ((safeHoveredIdx + 0.5) / Math.max(1, steps.length)) * 100 : 0;
   const flipLeft = hoveredPct > 60;
 
   const stepIdxToChartIdx = new Map<number, number>();
@@ -193,11 +195,11 @@ export function StepTimeline({
               );
             })}
 
-            {hoveredIdx !== null && (
+            {safeHoveredIdx !== null && (
               <line
-                x1={padLeft + hoveredIdx * slotW + slotW / 2}
+                x1={padLeft + safeHoveredIdx * slotW + slotW / 2}
                 y1={padTop}
-                x2={padLeft + hoveredIdx * slotW + slotW / 2}
+                x2={padLeft + safeHoveredIdx * slotW + slotW / 2}
                 y2={padTop + plotH}
                 stroke="var(--ts-border)"
                 strokeWidth="1"
@@ -213,7 +215,7 @@ export function StepTimeline({
               const yInput = yCache - hInput - (hCache > 0 && hInput > 0 ? segGap : 0);
               const yOut =
                 yInput - hOut - ((hCache > 0 || hInput > 0) && hOut > 0 ? segGap : 0);
-              const dimmed = hoveredIdx !== null && hoveredIdx !== idx;
+              const dimmed = safeHoveredIdx !== null && safeHoveredIdx !== idx;
 
               return (
                 <g
@@ -292,7 +294,7 @@ export function StepTimeline({
 
             {linePoints.map((pt, idx) => {
               const s = steps[idx];
-              const active = hoveredIdx === idx;
+              const active = safeHoveredIdx === idx;
               if (!s.isCacheMiss && !active && steps.length > 12) return null;
               return (
                 <circle
@@ -443,7 +445,7 @@ export function StepTimeline({
                           <tr
                             key={s.stepIndex}
                             className={`turn-step-row ${
-                              chartIdx !== null && hoveredIdx === chartIdx ? "row-active" : ""
+                              chartIdx !== null && safeHoveredIdx === chartIdx ? "row-active" : ""
                             }`}
                             onMouseEnter={() => {
                               if (chartIdx !== null) setHoveredIdx(chartIdx);

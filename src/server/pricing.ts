@@ -135,22 +135,67 @@ export function normalizePricingConfig(raw: unknown): PricingConfig {
   };
 }
 
+interface PersistedPricingFile extends PricingConfig {
+  knownBuiltinIds?: string[];
+}
+
+export function mergeNewBuiltins(
+  config: PricingConfig,
+  knownBuiltinIds: readonly string[],
+  builtinRules: readonly PricingRule[] = DEFAULT_PRICING_CONFIG.rules,
+): PricingConfig {
+  const knownSet = new Set(knownBuiltinIds);
+  const existingIds = new Set(config.rules.map((r) => r.id));
+  const existingPatterns = new Set(config.rules.map((r) => r.pattern.toLowerCase()));
+
+  const additions: PricingRule[] = [];
+  for (const b of builtinRules) {
+    if (b.pattern === "*") continue;
+    if (knownSet.has(b.id)) continue;
+    if (existingIds.has(b.id)) continue;
+    if (existingPatterns.has(b.pattern.toLowerCase())) continue;
+    additions.push({ ...b });
+  }
+
+  if (additions.length === 0) {
+    return config;
+  }
+
+  const rules = [...config.rules];
+  const fallbackIdx = rules.findIndex((r) => r.pattern === "*");
+  if (fallbackIdx >= 0) {
+    rules.splice(fallbackIdx, 0, ...additions);
+  } else {
+    rules.push(...additions);
+  }
+
+  return {
+    ...config,
+    rules,
+  };
+}
+
 export function loadPricingConfig(dataDir: string): PricingConfig {
   const filePath = pricingFilePath(dataDir);
   if (!fs.existsSync(filePath)) {
-    const defaults = cloneDefaultPricingConfig();
-    try {
-      atomicWriteJson(filePath, defaults);
-    } catch (err) {
-      console.error("[agy-tokens] Failed to write default pricing.json:", err);
-    }
-    return defaults;
+    return cloneDefaultPricingConfig();
   }
 
   try {
     const text = fs.readFileSync(filePath, "utf8");
-    const parsed = JSON.parse(text);
-    return normalizePricingConfig(parsed);
+    const parsed = JSON.parse(text) as unknown;
+    const normalized = normalizePricingConfig(parsed);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as PersistedPricingFile).knownBuiltinIds)
+    ) {
+      const knownIds = (parsed as PersistedPricingFile).knownBuiltinIds!.filter(
+        (id): id is string => typeof id === "string" && id.trim().length > 0,
+      );
+      return mergeNewBuiltins(normalized, knownIds);
+    }
+    return normalized;
   } catch (err) {
     console.error("[agy-tokens] Failed to parse pricing.json, using defaults:", err);
     return cloneDefaultPricingConfig();
@@ -159,8 +204,17 @@ export function loadPricingConfig(dataDir: string): PricingConfig {
 
 export function savePricingConfig(dataDir: string, config: PricingConfig): PricingConfig {
   const normalized = normalizePricingConfig(config);
-  atomicWriteJson(pricingFilePath(dataDir), normalized);
+  const persisted: PersistedPricingFile = {
+    ...normalized,
+    knownBuiltinIds: DEFAULT_PRICING_CONFIG.rules.map((r) => r.id),
+  };
+  atomicWriteJson(pricingFilePath(dataDir), persisted);
   return normalized;
+}
+
+export function resetPricingConfig(dataDir: string): PricingConfig {
+  fs.rmSync(pricingFilePath(dataDir), { force: true });
+  return cloneDefaultPricingConfig();
 }
 
 export function matchPricingRule(

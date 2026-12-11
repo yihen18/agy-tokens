@@ -36,3 +36,19 @@ export function buildSmoothLinePath(
 
   return parts.join(" ");
 }
+
+/**
+ * Build a smooth Bezier SVG path across contiguous active segments, breaking
+ * the line across empty gaps instead of dropping to 0%.
+ */
+export function buildSegmentedSmoothLinePath(
+  segments: ChartPoint[][],
+  minY: number,
+  maxY: number,
+): string {
+  return segments
+    .filter((seg) => seg.length >= 2)
+    .map((seg) => buildSmoothLinePath(seg, minY, maxY))
+    .filter(Boolean)
+    .join(" ");
+}
