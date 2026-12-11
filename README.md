@@ -23,12 +23,27 @@
 git clone https://github.com/yihen18/agy-tokens.git ~/.gemini/config/plugins/agy-tokens
 ```
 
-或者将本目录软链接到全局插件目录：
+## 卸载
+
+先退出 Antigravity Desktop / CLI / IDE，确保插件 server 和标题同步 Sidecar 已停止，然后删除插件安装目录：
 
 ```bash
-mkdir -p ~/.gemini/config/plugins
-ln -sfn /path/to/agy-tokens ~/.gemini/config/plugins/agy-tokens
+rm -rf ~/.gemini/config/plugins/agy-tokens
 ```
+
+插件运行数据（增量索引、会话标题缓存和自定义单价）存放在 `${PLUGIN_DATA}` 中，其中默认路径通常是：
+
+```bash
+~/.gemini/config/plugins/agy-tokens/.data
+```
+
+如需彻底清理本地数据，可以额外执行：
+
+```bash
+rm -rf ~/.gemini/config/plugins/agy-tokens/.data
+```
+
+> 注意：删除 `.data` 会同时清除你在 UI 中自定义过的模型单价表。
 
 ## 本地开发
 
@@ -41,4 +56,4 @@ npm test
 
 ## 构建产物说明
 
-`dist/server.mjs` 和 `dist/app.html` 是构建产物，但当前仓库会保留它们，以保证通过 `git clone` 或软链接安装插件时可以开箱即用。开发时修改源码后重新执行 `npm run build` 即可同步更新产物。
+`dist/server.mjs` 和 `dist/app.html` 是构建产物，但当前仓库会保留它们，以保证通过 `git clone` 安装插件时可以开箱即用。开发时修改源码后重新执行 `npm run build` 即可同步更新产物。
