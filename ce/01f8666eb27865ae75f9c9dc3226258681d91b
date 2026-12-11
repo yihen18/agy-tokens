@@ -1,0 +1,46 @@
+README.md
+  s_c081013a93daa2::t_4fd01567cab3c8 58-59,64,66-67,70-76,79-80,85-88
+  s_c081013a93daa2::t_2c67733ce375f6 28-33
+  s_c081013a93daa2::t_75f2ff9b768983 22-23
+  s_c081013a93daa2::t_6b5be261b61c4f 34-53,89
+  s_c081013a93daa2::t_04f52e32eeb26f 90
+src/ui/main.tsx
+  s_038737ddadef1d::t_15c187cd1ec1a4 386-393
+tests/mcp-smoke.test.ts
+  s_038737ddadef1d::t_8528eafd5c4159 137
+src/ui/app.html
+  s_038737ddadef1d::t_9d66bc3518e82f 7-33,36-41
+src/ui/components/StepTimeline.tsx
+  s_038737ddadef1d::t_3846cedb059e8a 43-46
+src/server/index.ts
+  s_038737ddadef1d::t_d639ee5e1b7959 200
+src/ui/components/TrendChart.tsx
+  s_038737ddadef1d::t_cee17722f8a7ca 246-252
+  s_038737ddadef1d::t_80d52da55feab4 245
+src/ui/styles.css
+  s_038737ddadef1d::t_b65ffd1dec859d 1136-1155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "ce01f8666eb27865ae75f9c9dc3226258681d91b",
+  "prompts": {},
+  "sessions": {
+    "s_038737ddadef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "506ffa61-e873-45d6-8d11-57f5413491bb",
+        "model": "gemini-4-hydrogen-medium"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    },
+    "s_c081013a93daa2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262a4-0ed2-7e71-ae1c-191be2696d54",
+        "model": "glm-5.3-flash"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    }
+  }
+}
