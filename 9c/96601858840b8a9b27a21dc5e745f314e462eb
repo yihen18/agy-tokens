@@ -1,0 +1,19 @@
+README.md
+  s_c081013a93daa2::t_c9045d64f2394e 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "9c96601858840b8a9b27a21dc5e745f314e462eb",
+  "prompts": {},
+  "sessions": {
+    "s_c081013a93daa2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262a4-0ed2-7e71-ae1c-191be2696d54",
+        "model": "glm-5.3-flash"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    }
+  }
+}
