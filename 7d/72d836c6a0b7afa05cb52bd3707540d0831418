@@ -1,0 +1,68 @@
+src/server/scanner.ts
+  s_d9f6b3d4d5e719::t_585a40385bc4a6 40-49,292-316,319,323-347,441-470
+src/ui/components/ConversationList.tsx
+  s_d9f6b3d4d5e719::t_9be6b2f086d675 36,43,74-78
+src/ui/main.tsx
+  s_038737ddadef1d::t_8ae5a902425526 29
+  s_038737ddadef1d::t_1cb5bacbbadf1c 30,83-84,88,231,277-281,283,285-287,292-342
+  s_d9f6b3d4d5e719::t_6f01fb747714c4 65,74-82,85-87,89-102,105-108,111-119,131,133-135,138-139,142-145,147,149-150,156-165,167-187,189-194,204-216,221,230,233,238-241,282,284,288-291,355,361-364,379,385-392,395,405,411-415,418-421,424,430-438,509,549,571,580-598,603,618,621-627,647,650-653
+  s_d9f6b3d4d5e719::t_3168d56cd4efc9 148,188,343
+  s_d9f6b3d4d5e719::t_03ab43a848c8cd 344
+src/ui/components/Dropdown.tsx
+  s_d9f6b3d4d5e719::t_ed6273c8fc7c0a 27
+src/server/index.ts
+  s_d9f6b3d4d5e719::t_e6bed1e887786e 17,346
+  s_d9f6b3d4d5e719::t_e8283790926f82 20,187-188,228-230,363-371
+  s_d9f6b3d4d5e719::t_d2109ad182d780 372
+src/ui/utils/chartPath.ts
+  s_d9f6b3d4d5e719::t_feedb70376bed9 39-54
+sidecars/title-sync/sync.mjs
+  s_d9f6b3d4d5e719::t_a95cca02d1cd27 6,32,80-82,86-89
+  s_d9f6b3d4d5e719::t_87baad511396cd 90-91
+src/ui/components/PricingModal.tsx
+  s_d9f6b3d4d5e719::t_955694d6c62a98 3-11,13-22,24-33,38,45,50-51,54-55,66-67,72,78-80,88,92-140,202-203,207,218-219,223,234-235,239,263-269,276-284,293
+  s_d9f6b3d4d5e719::t_6fc614bcd3ede8 12,23,81,193,246
+  s_d9f6b3d4d5e719::t_3e8716bfc35e80 141
+src/server/pricing.ts
+  s_d9f6b3d4d5e719::t_6a7a4ba93cd5de 138-177,181,186-198,207-211,215-218
+  s_d9f6b3d4d5e719::t_37af6c185af2ec 219
+src/ui/components/StepTimeline.tsx
+  s_d9f6b3d4d5e719::t_88c7111a64bf6b 83-85,87,198,200,202,218,297,448
+tests/mcp-smoke.test.ts
+  s_d9f6b3d4d5e719::t_716d3266f0d879 114-115
+package.json
+  s_d9f6b3d4d5e719::t_b6385fcb9c3f3e 19-20
+src/server/titles.ts
+  s_d9f6b3d4d5e719::t_31042b47ff08b5 54
+src/server/aggregator.ts
+  s_d9f6b3d4d5e719::t_f96888ba96ebe1 311
+tests/parser.test.ts
+  s_d9f6b3d4d5e719::t_c6672a636aa6d0 23,26,726-816
+  s_d9f6b3d4d5e719::t_0bf95b3eb2df96 16-18,604,609,636-725
+src/ui/components/TrendChart.tsx
+  s_d9f6b3d4d5e719::t_6ea223ec819fa8 4,39-41,43-70,146,148,150,159,226,238-244,247-250,283-285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "7d72d836c6a0b7afa05cb52bd3707540d0831418",
+  "prompts": {},
+  "sessions": {
+    "s_038737ddadef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "506ffa61-e873-45d6-8d11-57f5413491bb",
+        "model": "gemini-4-hydrogen-medium"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    },
+    "s_d9f6b3d4d5e719": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2b128da1-312e-48b7-a2b3-571cb6f22647",
+        "model": "gemini-4-hydrogen-medium"
+      },
+      "human_author": "yihen18 <yihen_18@163.com>"
+    }
+  }
+}
