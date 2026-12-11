@@ -23,7 +23,10 @@ import {
   flushPendingIndexes,
   scanTranscripts,
 } from "../src/server/scanner.js";
-import { buildSegmentedSmoothLinePath } from "../src/ui/utils/chartPath.js";
+import {
+  buildGapBridgePath,
+  buildSegmentedSmoothLinePath,
+} from "../src/ui/utils/chartPath.js";
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -793,24 +796,27 @@ test("scanTranscripts throttles index-v1.json writes in memory and flushes on de
 });
 
 test("buildSegmentedSmoothLinePath breaks curves across idle gaps and skips single-point segments", () => {
-  const pathStr = buildSegmentedSmoothLinePath(
+  const segments = [
     [
-      [
-        { x: 10, y: 20 },
-        { x: 30, y: 40 },
-      ],
-      [{ x: 50, y: 30 }],
-      [
-        { x: 70, y: 50 },
-        { x: 90, y: 10 },
-      ],
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
     ],
-    0,
-    100,
-  );
+    [{ x: 50, y: 30 }],
+    [
+      { x: 70, y: 50 },
+      { x: 90, y: 10 },
+    ],
+  ];
+  const pathStr = buildSegmentedSmoothLinePath(segments, 0, 100);
   const moveCount = (pathStr.match(/\bM /g) ?? []).length;
   assert.equal(moveCount, 2);
   assert.ok(pathStr.includes("M 10.0 20.0"));
   assert.ok(pathStr.includes("M 70.0 50.0"));
   assert.ok(!pathStr.includes("50.0 30.0"));
+
+  assert.equal(
+    buildGapBridgePath(segments),
+    "M 30.0 40.0 L 50.0 30.0 M 50.0 30.0 L 70.0 50.0",
+  );
+  assert.equal(buildGapBridgePath([segments[0]]), "");
 });

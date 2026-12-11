@@ -52,3 +52,22 @@ export function buildSegmentedSmoothLinePath(
     .filter(Boolean)
     .join(" ");
 }
+
+/**
+ * Build straight dashed bridge segments connecting adjacent active segments
+ * across idle gaps.
+ */
+export function buildGapBridgePath(segments: ChartPoint[][]): string {
+  const nonEmpty = segments.filter((seg) => seg.length > 0);
+  if (nonEmpty.length < 2) return "";
+
+  const parts: string[] = [];
+  for (let i = 0; i < nonEmpty.length - 1; i++) {
+    const prevSeg = nonEmpty[i];
+    const nextSeg = nonEmpty[i + 1];
+    const from = prevSeg[prevSeg.length - 1];
+    const to = nextSeg[0];
+    parts.push(`M ${from.x.toFixed(1)} ${from.y.toFixed(1)} L ${to.x.toFixed(1)} ${to.y.toFixed(1)}`);
+  }
+  return parts.join(" ");
+}

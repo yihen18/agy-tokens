@@ -1,7 +1,11 @@
 import { useState } from "react";
 import type { DailyStats } from "../../shared/types.js";
 import { useContainerWidth } from "../hooks/useContainerWidth.js";
-import { buildSegmentedSmoothLinePath, type ChartPoint } from "../utils/chartPath.js";
+import {
+  buildGapBridgePath,
+  buildSegmentedSmoothLinePath,
+  type ChartPoint,
+} from "../utils/chartPath.js";
 import { formatPercent, formatTokens, formatUsd } from "../utils/format.js";
 
 export function TrendChart({ daily }: { daily: DailyStats[] }) {
@@ -63,6 +67,7 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
   }
 
   const linePath = buildSegmentedSmoothLinePath(segments, padTop, padTop + plotH);
+  const bridgePath = buildGapBridgePath(segments);
 
   const safeHoveredIdx =
     hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < daily.length ? hoveredIdx : null;
@@ -222,6 +227,19 @@ export function TrendChart({ daily }: { daily: DailyStats[] }) {
               </g>
             );
           })}
+
+          {bridgePath.length > 0 && (
+            <path
+              fill="none"
+              stroke="var(--ts-rate)"
+              strokeWidth="1.5"
+              strokeOpacity="0.45"
+              strokeDasharray="3 4"
+              strokeLinecap="round"
+              d={bridgePath}
+              style={{ pointerEvents: "none" }}
+            />
+          )}
 
           {linePath.length > 0 && (
             <path
